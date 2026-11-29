@@ -1,0 +1,33 @@
+name: Build WASM client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build WASM artifacts
+        run: |
+          docker build \
+            --target runtime-export \
+            --output type=local,dest=./dist \
+            -f game/client/Dockerfile .
+
+      - name: Show output
+        run: ls -lh dist
+
+      - name: Upload dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: csjs-dist
+          path: dist
+          if-no-files-found: error
