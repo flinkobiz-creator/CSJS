@@ -45,6 +45,8 @@ jobs:
           mkdir -p out
           cp -r game/dist/runtime/* out/
           cp -r game/client/dist/* out/ || true
+          find out -name "*.ts" -delete
+          find out -name "*.ts.map" -delete
           cp site/index.html out/index.html
           cp site/_headers out/_headers
           ls -lh out
