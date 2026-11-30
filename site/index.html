@@ -1,74 +1,19 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CSJS</title>
-    <style>
-      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-      #game { width: 100%; height: 100%; display: block; }
-      #status {
-        position: fixed; inset: 0; display: grid; place-items: center;
-        color: #ddd; font: 14px/1.6 system-ui, sans-serif; text-align: center;
-        padding: 2rem; white-space: pre-wrap;
-      }
-      #status.error { color: #ff8a8a; }
-    </style>
-  </head>
-  <body>
-    <canvas id="game"></canvas>
-    <div id="status">Loading…</div>
-
+<html>
+  <head><meta charset="utf-8" /><title>test</title></head>
+  <body style="background:#111;color:#0f0;font:20px monospace;padding:2rem">
+    <div id="log">HTML LOADED</div>
     <script type="module">
-      import { createCSClient } from "./client.js";
-
-      const canvas = document.getElementById("game");
-      const status = document.getElementById("status");
-
-      const show = (msg) => { status.className = ""; status.textContent = msg; };
-      const fail = (msg) => { status.className = "error"; status.textContent = msg; };
-
-      // CHANGE THIS to your Xash3D server's WebSocket endpoint.
-      const WEBSOCKET_URL = "wss://csjavascript.flinko-biz.workers.dev/";
-
-      // Game data archive, served from the same origin.
-      const ASSET_ARCHIVE_URL = "/valve.zip";
-
-      const fmt = (n) => {
-        if (!n) return "0 B";
-        const u = ["B", "KB", "MB", "GB"];
-        const i = Math.floor(Math.log(n) / Math.log(1024));
-        return `${(n / 1024 ** i).toFixed(1)} ${u[i]}`;
+      const log = (m) => {
+        document.getElementById("log").textContent += "\n" + m;
+        console.log(m);
       };
-
+      log("MODULE RUNNING");
       try {
-        await createCSClient({
-          canvas,
-          runtime: { assetArchiveUrl: ASSET_ARCHIVE_URL },
-          server: { websocketUrl: WEBSOCKET_URL },
-          player: { name: "Player", touchControls: true },
-
-          onProgress: ({ phase, loadedBytes, totalBytes, currentAsset }) => {
-            if (phase === "loading-assets" && totalBytes) {
-              const pct = Math.round((loadedBytes / totalBytes) * 100);
-              show(`Loading assets ${pct}%\n${fmt(loadedBytes)} / ${fmt(totalBytes)}${currentAsset ? `\n${currentAsset}` : ""}`);
-            } else {
-              show(phase.replace(/-/g, " ") + "…");
-            }
-          },
-
-          onReady: () => show("Engine started, connecting…"),
-          onPlayable: () => { status.remove(); },
-          onConnectionChange: (connected) => {
-            if (!connected) show("Disconnected from server");
-          },
-          onConsole: (level, message) => console[level]?.(message),
-          onError: (err) => fail(`Error: ${err.message}`),
-          onExit: () => fail("Engine exited"),
-        });
-      } catch (err) {
-        console.error(err);
-        fail(`Failed to start:\n${err?.message ?? err}`);
+        const mod = await import("./client.js");
+        log("client.js OK — exports: " + Object.keys(mod).join(", "));
+      } catch (e) {
+        log("IMPORT FAILED: " + e.message);
       }
     </script>
   </body>
