@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CSJS</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+      #game { width: 100%; height: 100%; display: block; }
+      #status {
+        position: fixed; inset: 0; display: grid; place-items: center;
+        color: #ddd; font: 14px/1.5 system-ui, sans-serif; text-align: center;
+        padding: 2rem; white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="status">Loading…</div>
+
+    <script type="module">
+      import { createCSClient } from "./client.js";
+
+      const canvas = document.getElementById("game");
+      const status = document.getElementById("status");
+      const show = (msg) => { status.textContent = msg; };
+
+      try {
+        // PLACEHOLDER options — must match CSClientOptions in game/client/src/types.ts
+        const client = await createCSClient({
+          canvas,
+          runtime: {
+            js: "./xash.js",
+            wasm: "./xash.wasm",
+            filesystem: "./filesystem_stdio.so",
+            renderer: "./libref_gles3compat.so",
+          },
+          onProgress: (p) => {
+            const pct = typeof p?.percent === "number" ? ` ${Math.round(p.percent)}%` : "";
+            show(`${p?.phase ?? "loading"}${pct}`);
+          },
+        });
+
+        if (typeof client?.start === "function") {
+          await client.start();
+        }
+
+        status.remove();
+      } catch (err) {
+        console.error(err);
+        show(`Failed to start:\n${err?.message ?? err}`);
+      }
+    </script>
+  </body>
+</html>
