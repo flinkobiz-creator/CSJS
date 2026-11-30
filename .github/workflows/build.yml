@@ -42,14 +42,14 @@ jobs:
 
       - name: Assemble site
         run: |
-          mkdir -p out
-          cp -r game/dist/runtime/* out/
+          mkdir -p out/runtime
+          cp -r game/dist/runtime/* out/runtime/
           cp site/index.html out/index.html
           cp site/_headers out/_headers
           npx --yes esbuild@0.24.0 game/client/dist/index.js \
             --bundle --format=esm --minify \
             --outfile=out/client.js
-          ls -lh out
+          ls -lh out out/runtime
 
       - name: Upload site
         uses: actions/upload-artifact@v4
