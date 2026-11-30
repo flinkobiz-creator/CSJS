@@ -34,9 +34,6 @@ jobs:
             --output type=local,dest=./game/dist/runtime \
             -f game/client/Dockerfile .
 
-      - name: Verify runtime artifacts
-        run: ls -lh game/dist/runtime
-
       - name: Build @csjs/client library
         run: pnpm --filter @csjs/client build
 
