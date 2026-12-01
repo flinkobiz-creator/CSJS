@@ -70,7 +70,7 @@
       const detailEl = document.getElementById("detail");
 
       // ---- CONFIGURE ----
-      const ASSET_ARCHIVE_URL = "/valve.zip";
+      const PART_COUNT = 20;                                // number of KV chunks
       const WEBSOCKET_URL = "wss://your-server.example.com";
       // -------------------
 
@@ -116,10 +116,27 @@
           );
         }
 
+        // Download game data in chunks and reassemble into a blob URL.
+        const parts = [];
+        let loaded = 0;
+        for (let i = 1; i <= PART_COUNT; i++) {
+          setPhase(`Downloading game data (${i}/${PART_COUNT})`);
+          const res = await fetch(`/chunk/${i}`);
+          if (!res.ok) throw new Error(`Chunk ${i} failed (HTTP ${res.status})`);
+          const blob = await res.blob();
+          parts.push(blob);
+          loaded += blob.size;
+          setProgress({ loadedBytes: loaded, totalBytes: 0 });
+        }
+
+        setPhase("Assembling game data…");
+        const ASSET_ARCHIVE_URL = URL.createObjectURL(
+          new Blob(parts, { type: "application/zip" })
+        );
+
         await createCSClient({
           canvas,
-          // TEST: runtime option omitted — client falls back to /valve.zip
-          // runtime: { assetArchiveUrl: ASSET_ARCHIVE_URL },
+          runtime: { assetArchiveUrl: ASSET_ARCHIVE_URL },
           server: { websocketUrl: WEBSOCKET_URL },
           player: { name: "Player", touchControls: true },
 
