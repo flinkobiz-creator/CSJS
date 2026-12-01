@@ -1,1 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cs1dot6",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-29",
+  "assets": {
+    "directory": "./out",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "CSJS_KV",
+      "id": "9524a6b26d0e43e184f8bb36432d64f3"
+    }
+  ]
+}
 
