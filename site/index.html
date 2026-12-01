@@ -7,64 +7,147 @@
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
       #game { width: 100%; height: 100%; display: block; }
+
       #status {
-        position: fixed; inset: 0; display: grid; place-items: center;
-        color: #ddd; font: 14px/1.6 system-ui, sans-serif; text-align: center;
-        padding: 2rem; white-space: pre-wrap;
+        position: fixed; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 14px;
+        color: #ddd; font: 14px/1.5 system-ui, sans-serif;
+        padding: 2rem; text-align: center; white-space: pre-wrap;
       }
       #status.error { color: #ff8a8a; }
+
+      #phase { font-size: 15px; letter-spacing: 0.02em; }
+
+      #bar {
+        width: min(520px, 80vw); height: 10px; border-radius: 6px;
+        background: #1e1e1e; overflow: hidden; position: relative;
+      }
+      #fill {
+        height: 100%; width: 0%; border-radius: 6px;
+        background: linear-gradient(90deg, #3b82f6, #22d3ee);
+        transition: width 0.15s linear;
+      }
+      #bar.indeterminate #fill {
+        width: 35% !important;
+        animation: slide 1.1s ease-in-out infinite;
+      }
+      @keyframes slide {
+        0%   { transform: translateX(-100%); }
+        100% { transform: translateX(300%); }
+      }
+
+      #detail {
+        font-variant-numeric: tabular-nums;
+        font-size: 13px; color: #9aa4b2;
+        min-height: 2.6em;
+      }
+      #detail .pct { color: #e5e7eb; font-weight: 600; }
+      #detail .asset {
+        display: block; color: #6b7280; font-size: 12px;
+        max-width: min(520px, 80vw); overflow: hidden;
+        text-overflow: ellipsis; white-space: nowrap;
+      }
+      #status.error #bar { display: none; }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
-    <div id="status">Loading…</div>
+
+    <div id="status">
+      <div id="phase">Loading…</div>
+      <div id="bar" class="indeterminate"><div id="fill"></div></div>
+      <div id="detail"></div>
+    </div>
 
     <script type="module">
       import { createCSClient } from "./client.js";
 
       const canvas = document.getElementById("game");
       const status = document.getElementById("status");
-      const show = (msg) => { status.className = ""; status.textContent = msg; };
-      const fail = (msg) => { status.className = "error"; status.textContent = msg; };
+      const phaseEl = document.getElementById("phase");
+      const barEl = document.getElementById("bar");
+      const fillEl = document.getElementById("fill");
+      const detailEl = document.getElementById("detail");
 
-      const WEBSOCKET_URL = "wss://your-server.example.com";
+      // CONFIGURE THESE
       const ASSET_ARCHIVE_URL = "/valve.zip";
+      const WEBSOCKET_URL = "wss://your-server.example.com";
 
       const fmt = (n) => {
         if (!n) return "0 B";
         const u = ["B", "KB", "MB", "GB"];
-        const i = Math.floor(Math.log(n) / Math.log(1024));
-        return `${(n / 1024 ** i).toFixed(1)} ${u[i]}`;
+        const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), u.length - 1);
+        const v = n / 1024 ** i;
+        return `${v.toFixed(i === 0 ? 0 : 1)} ${u[i]}`;
+      };
+
+      const setPhase = (text) => { phaseEl.textContent = text; };
+
+      const setProgress = ({ loadedBytes = 0, totalBytes = 0, currentAsset }) => {
+        if (totalBytes > 0) {
+          const pct = Math.min(100, (loadedBytes / totalBytes) * 100);
+          barEl.classList.remove("indeterminate");
+          fillEl.style.width = `${pct.toFixed(1)}%`;
+          detailEl.innerHTML =
+            `<span class="pct">${pct.toFixed(1)}%</span> — ` +
+            `${fmt(loadedBytes)} / ${fmt(totalBytes)}` +
+            ` (${totalBytes - loadedBytes > 0 ? fmt(totalBytes - loadedBytes) + " left" : "done"})` +
+            (currentAsset ? `<span class="asset">${currentAsset}</span>` : "");
+        } else {
+          barEl.classList.add("indeterminate");
+          detailEl.innerHTML = loadedBytes ? `${fmt(loadedBytes)} downloaded` : "";
+        }
+      };
+
+      const fail = (msg) => {
+        status.className = "error";
+        phaseEl.textContent = msg;
+        detailEl.textContent = "";
       };
 
       try {
+        setPhase("Checking engine…");
+        const r = await fetch("./runtime/xash.wasm", { method: "HEAD" });
+        if (!r.ok) {
+          throw new Error(
+            `Engine file missing (HTTP ${r.status}) — ./runtime/xash.wasm\n` +
+            "Check the Assemble site step in the workflow."
+          );
+        }
+
         await createCSClient({
           canvas,
           runtime: { assetArchiveUrl: ASSET_ARCHIVE_URL },
           server: { websocketUrl: WEBSOCKET_URL },
           player: { name: "Player", touchControls: true },
 
-          onProgress: ({ phase, loadedBytes, totalBytes, currentAsset }) => {
-            if (phase === "loading-assets" && totalBytes) {
-              const pct = Math.round((loadedBytes / totalBytes) * 100);
-              show(`Loading assets ${pct}%\n${fmt(loadedBytes)} / ${fmt(totalBytes)}${currentAsset ? `\n${currentAsset}` : ""}`);
-            } else {
-              show(phase.replace(/-/g, " ") + "…");
+          onProgress: (progress) => {
+            setPhase(progress.phase.replace(/-/g, " "));
+            setProgress(progress);
+          },
+
+          onReady: () => {
+            setPhase("Engine started, connecting…");
+            barEl.classList.add("indeterminate");
+            detailEl.textContent = "";
+          },
+
+          onPlayable: () => { status.remove(); },
+
+          onConnectionChange: (connected) => {
+            if (!connected) {
+              setPhase("Disconnected from server");
+              barEl.classList.add("indeterminate");
             }
           },
 
-          onReady: () => show("Engine started, connecting…"),
-          onPlayable: () => { status.remove(); },
-          onConnectionChange: (connected) => {
-            if (!connected) show("Disconnected from server");
-          },
           onConsole: (level, message) => console[level]?.(message),
           onError: (err) => fail(`Error: ${err.message}`),
           onExit: () => fail("Engine exited"),
         });
       } catch (err) {
         console.error(err);
-        fail(`Failed to start:\n${err?.message ?? err}`);
+        fail(`Failed to start:\n\n${err.message}`);
       }
     </script>
   </body>
