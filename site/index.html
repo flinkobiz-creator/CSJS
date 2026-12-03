@@ -1,365 +1,286 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CSJS</title>
-    <style>
-      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-      #game { width: 100%; height: 100%; display: block; }
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CSJS</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  #game{width:100%;height:100%;display:block}
 
-      /* ---------- Loading screen ---------- */
-      #status {
-        position: fixed; inset: 0; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 16px;
-        color: #ddd; font: 14px/1.5 system-ui, sans-serif;
-        padding: 2rem; text-align: center; white-space: pre-wrap;
-        background: radial-gradient(circle at 50% 40%, #101820 0%, #000 70%);
-        z-index: 10;
-      }
-      #status.error { color: #ff8a8a; }
+  #status{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:16px;color:#ddd;font:14px/1.5 system-ui,sans-serif;
+    padding:2rem;text-align:center;white-space:pre-wrap;z-index:10;
+    background:radial-gradient(circle at 50% 40%,#101820 0%,#000 70%)}
+  #status.error{color:#ff8a8a}
+  #phase{font-size:15px}
 
-      #phase { font-size: 15px; letter-spacing: 0.02em; }
+  #bar{width:min(560px,82vw);height:14px;border-radius:8px;background:#16181d;
+    overflow:hidden;position:relative;box-shadow:inset 0 0 0 1px #23262d}
+  #fill{height:100%;width:0%;border-radius:8px;position:relative;
+    background:linear-gradient(90deg,#2563eb,#22d3ee);transition:width .2s ease-out}
+  #fill::after{content:"";position:absolute;inset:0;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.25),transparent);
+    animation:sheen 1.6s linear infinite}
+  @keyframes sheen{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+  #bar.indeterminate #fill{width:32%!important;animation:slide 1.2s ease-in-out infinite}
+  #bar.indeterminate #fill::after{display:none}
+  @keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(340%)}}
 
-      #bar {
-        width: min(560px, 82vw); height: 14px; border-radius: 8px;
-        background: #16181d; overflow: hidden; position: relative;
-        box-shadow: inset 0 0 0 1px #23262d;
-      }
-      #fill {
-        height: 100%; width: 0%; border-radius: 8px;
-        background: linear-gradient(90deg, #2563eb, #22d3ee);
-        transition: width 0.2s ease-out;
-        position: relative;
-      }
-      #fill::after {
-        content: ""; position: absolute; inset: 0;
-        background: linear-gradient(
-          90deg, transparent, rgba(255,255,255,0.25), transparent
-        );
-        animation: sheen 1.6s linear infinite;
-      }
-      @keyframes sheen {
-        0%   { transform: translateX(-100%); }
-        100% { transform: translateX(100%); }
-      }
+  #detail{font-variant-numeric:tabular-nums;font-size:13px;color:#9aa4b2;min-height:2.6em}
+  #detail .pct{color:#e5e7eb;font-weight:600;font-size:15px}
+  #detail .asset{display:block;color:#6b7280;font-size:12px;max-width:min(560px,82vw);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #status.error #bar{display:none}
 
-      #bar.indeterminate #fill {
-        width: 32% !important;
-        animation: slide 1.2s ease-in-out infinite;
-      }
-      #bar.indeterminate #fill::after { display: none; }
-      @keyframes slide {
-        0%   { transform: translateX(-110%); }
-        100% { transform: translateX(340%); }
-      }
+  #hud{position:fixed;top:12px;right:12px;width:260px;background:rgba(14,16,20,.88);
+    border:1px solid #262a33;border-radius:10px;color:#d7dbe2;
+    font:13px/1.45 system-ui,sans-serif;padding:12px;display:none;z-index:20;
+    backdrop-filter:blur(6px)}
+  #hud.open{display:block}
+  #hud h3{margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.08em;
+    text-transform:uppercase;color:#7d8798}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .money{font-size:20px;font-weight:700;color:#4ade80;font-variant-numeric:tabular-nums}
+  .btn{background:#1d2129;color:#d7dbe2;border:1px solid #2f3540;border-radius:7px;
+    padding:5px 9px;font:inherit;cursor:pointer}
+  .btn:hover{background:#262b34}
+  .btn.primary{background:#1d4ed8;border-color:#2563eb;color:#fff}
+  .btn.danger{color:#ff9a9a}
+  #inv{list-style:none;margin:8px 0 0;padding:0;max-height:180px;overflow-y:auto}
+  #inv li{display:flex;justify-content:space-between;align-items:center;gap:8px;
+    padding:5px 7px;border-radius:6px;background:#14171c;margin-bottom:4px;font-size:12px}
+  #inv li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #inv .empty{color:#5b6472;background:none;padding:4px 0}
 
-      #detail {
-        font-variant-numeric: tabular-nums;
-        font-size: 13px; color: #9aa4b2; min-height: 2.6em;
-      }
-      #detail .pct { color: #e5e7eb; font-weight: 600; font-size: 15px; }
-      #detail .asset {
-        display: block; color: #6b7280; font-size: 12px;
-        max-width: min(560px, 82vw); overflow: hidden;
-        text-overflow: ellipsis; white-space: nowrap;
-      }
-      #status.error #bar { display: none; }
+  #hudToggle{position:fixed;top:12px;right:12px;z-index:21;background:rgba(14,16,20,.88);
+    border:1px solid #262a33;color:#d7dbe2;border-radius:8px;padding:6px 10px;
+    font:12px system-ui,sans-serif;cursor:pointer;display:none}
+  #hudToggle.show{display:block}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
 
-      /* ---------- HUD panel ---------- */
-      #hud {
-        position: fixed; top: 12px; right: 12px; width: 260px;
-        background: rgba(14, 16, 20, 0.88);
-        border: 1px solid #262a33; border-radius: 10px;
-        color: #d7dbe2; font: 13px/1.45 system-ui, sans-serif;
-        padding: 12px; display: none; z-index: 20;
-        backdrop-filter: blur(6px);
-      }
-      #hud.open { display: block; }
+<div id="status">
+  <div id="phase">Loading…</div>
+  <div id="bar" class="indeterminate"><div id="fill"></div></div>
+  <div id="detail"></div>
+</div>
 
-      #hud h3 {
-        margin: 0 0 8px; font-size: 12px; font-weight: 600;
-        letter-spacing: 0.08em; text-transform: uppercase; color: #7d8798;
-      }
-      .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .money {
-        font-size: 20px; font-weight: 700; color: #4ade80;
-        font-variant-numeric: tabular-nums;
-      }
-      .btn {
-        background: #1d2129; color: #d7dbe2; border: 1px solid #2f3540;
-        border-radius: 7px; padding: 5px 9px; font: inherit; cursor: pointer;
-      }
-      .btn:hover { background: #262b34; }
-      .btn.primary { background: #1d4ed8; border-color: #2563eb; color: #fff; }
-      .btn.primary:hover { background: #2563eb; }
-      .btn.danger { color: #ff9a9a; }
+<button id="hudToggle">Inventory</button>
 
-      #inv { list-style: none; margin: 8px 0 0; padding: 0; max-height: 180px; overflow-y: auto; }
-      #inv li {
-        display: flex; justify-content: space-between; align-items: center;
-        gap: 8px; padding: 5px 7px; border-radius: 6px; background: #14171c;
-        margin-bottom: 4px; font-size: 12px;
-      }
-      #inv li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #inv .empty { color: #5b6472; background: none; padding: 4px 0; }
+<div id="hud">
+  <h3>Balance</h3>
+  <div class="row">
+    <div class="money" id="balance">$0</div>
+    <button class="btn primary" id="addMoney">+ Add</button>
+  </div>
+  <h3 style="margin-top:14px">Inventory</h3>
+  <ul id="inv"></ul>
+  <div class="row" style="margin-top:8px">
+    <button class="btn" id="addSkin">+ Add skin</button>
+    <button class="btn danger" id="clearInv">Clear</button>
+  </div>
+</div>
 
-      #hudToggle {
-        position: fixed; top: 12px; right: 12px; z-index: 21;
-        background: rgba(14,16,20,0.88); border: 1px solid #262a33;
-        color: #d7dbe2; border-radius: 8px; padding: 6px 10px;
-        font: 12px system-ui, sans-serif; cursor: pointer; display: none;
-      }
-      #hudToggle.show { display: block; }
-    </style>
-  </head>
-  <body>
-    <canvas id="game"></canvas>
+<script type="module">
+import { createCSClient } from "./client.js";
 
-    <div id="status">
-      <div id="phase">Loading…</div>
-      <div id="bar" class="indeterminate"><div id="fill"></div></div>
-      <div id="detail"></div>
-    </div>
+const canvas   = document.getElementById("game");
+const status   = document.getElementById("status");
+const phaseEl  = document.getElementById("phase");
+const barEl    = document.getElementById("bar");
+const fillEl   = document.getElementById("fill");
+const detailEl = document.getElementById("detail");
 
-    <button id="hudToggle">Inventory</button>
+// ---- CONFIGURE ----
+const ASSET_ARCHIVE_URL = "/valve.zip";              // streamed by the Worker from KV
+const WEBSOCKET_URL     = "wss://your-server.example.com";
+// -------------------
 
-    <div id="hud">
-      <h3>Balance</h3>
-      <div class="row">
-        <div class="money" id="balance">$0</div>
-        <div>
-          <button class="btn primary" id="addMoney">+ Add</button>
-        </div>
-      </div>
+const fmt = (n) => {
+  if (!n) return "0 B";
+  const u = ["B","KB","MB","GB"];
+  const i = Math.min(Math.floor(Math.log(n)/Math.log(1024)), u.length-1);
+  return `${(n/1024**i).toFixed(i===0?0:1)} ${u[i]}`;
+};
 
-      <h3 style="margin-top:14px">Inventory</h3>
-      <ul id="inv"></ul>
-      <div class="row" style="margin-top:8px">
-        <button class="btn" id="addSkin">+ Add skin</button>
-        <button class="btn danger" id="clearInv">Clear</button>
-      </div>
-    </div>
+const setPhase = (t) => { phaseEl.textContent = t; };
 
-    <script type="module">
-      import { createCSClient } from "./client.js";
+const setProgress = ({ loadedBytes = 0, totalBytes = 0, currentAsset }) => {
+  if (totalBytes > 0) {
+    const pct = Math.max(0, Math.min(100, (loadedBytes/totalBytes)*100));
+    barEl.classList.remove("indeterminate");
+    fillEl.style.width = `${pct.toFixed(2)}%`;
+    detailEl.innerHTML =
+      `<span class="pct">${pct.toFixed(1)}%</span> — ` +
+      `${fmt(loadedBytes)} / ${fmt(totalBytes)}` +
+      (totalBytes-loadedBytes > 0 ? ` (${fmt(totalBytes-loadedBytes)} left)` : " (done)") +
+      (currentAsset ? `<span class="asset">${currentAsset}</span>` : "");
+  } else {
+    barEl.classList.add("indeterminate");
+    detailEl.innerHTML = loadedBytes ? `${fmt(loadedBytes)} downloaded` : "";
+  }
+};
 
-      const canvas = document.getElementById("game");
-      const status = document.getElementById("status");
-      const phaseEl = document.getElementById("phase");
-      const barEl = document.getElementById("bar");
-      const fillEl = document.getElementById("fill");
-      const detailEl = document.getElementById("detail");
+const fail = (m) => {
+  status.className = "error";
+  phaseEl.textContent = m;
+  detailEl.textContent = "";
+};
 
-      // ---- CONFIGURE ----
-      const PART_COUNT = 21;
-      const WEBSOCKET_URL = "wss://your-server.example.com";
-      // -------------------
+/* ---------- Balance / Inventory ---------- */
+const STORE_KEY = "csjs.profile.v1";
 
-      /* ================= Loading UI ================= */
+function loadProfile() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      return { balance: Number(p.balance) || 0,
+               inventory: Array.isArray(p.inventory) ? p.inventory : [] };
+    }
+  } catch {}
+  return { balance: 0, inventory: [] };
+}
 
-      const fmt = (n) => {
-        if (!n) return "0 B";
-        const u = ["B", "KB", "MB", "GB"];
-        const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), u.length - 1);
-        const v = n / 1024 ** i;
-        return `${v.toFixed(i === 0 ? 0 : 1)} ${u[i]}`;
-      };
+const profile = loadProfile();
+const saveProfile = () => {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(profile)); } catch {}
+};
 
-      const setPhase = (text) => { phaseEl.textContent = text; };
+const moneyFmt = new Intl.NumberFormat("en-US",
+  { style:"currency", currency:"USD", maximumFractionDigits:0 });
 
-      const setProgress = ({ loadedBytes = 0, totalBytes = 0, currentAsset }) => {
-        if (totalBytes > 0) {
-          const pct = Math.max(0, Math.min(100, (loadedBytes / totalBytes) * 100));
-          barEl.classList.remove("indeterminate");
-          fillEl.style.width = `${pct.toFixed(2)}%`;
-          detailEl.innerHTML =
-            `<span class="pct">${pct.toFixed(1)}%</span> — ` +
-            `${fmt(loadedBytes)} / ${fmt(totalBytes)}` +
-            (totalBytes - loadedBytes > 0
-              ? ` (${fmt(totalBytes - loadedBytes)} left)`
-              : " (done)") +
-            (currentAsset ? `<span class="asset">${currentAsset}</span>` : "");
-        } else {
-          barEl.classList.add("indeterminate");
-          detailEl.innerHTML = loadedBytes ? `${fmt(loadedBytes)} downloaded` : "";
-        }
-      };
+const balanceEl = document.getElementById("balance");
+const invEl     = document.getElementById("inv");
+const hudEl     = document.getElementById("hud");
+const hudToggle = document.getElementById("hudToggle");
 
-      const fail = (msg) => {
-        status.className = "error";
-        phaseEl.textContent = msg;
-        detailEl.textContent = "";
-      };
+const renderBalance = () => { balanceEl.textContent = moneyFmt.format(profile.balance); };
 
-      /* ================= Economy / Inventory ================= */
+function renderInventory() {
+  invEl.innerHTML = "";
+  if (profile.inventory.length === 0) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "No skins yet";
+    invEl.appendChild(li);
+    return;
+  }
+  profile.inventory.forEach((skin, index) => {
+    const li = document.createElement("li");
 
-      const STORE_KEY = "csjs.profile.v1";
-      const profile = loadProfile();
+    const name = document.createElement("span");
+    name.textContent = skin.name;
+    name.title = skin.name;
 
-      function loadProfile() {
-        try {
-          const raw = localStorage.getItem(STORE_KEY);
-          if (raw) {
-            const p = JSON.parse(raw);
-            return {
-              balance: Number(p.balance) || 0,
-              inventory: Array.isArray(p.inventory) ? p.inventory : [],
-            };
-          }
-        } catch { /* ignore corrupt data */ }
-        return { balance: 0, inventory: [] };
-      }
-
-      function saveProfile() {
-        try {
-          localStorage.setItem(STORE_KEY, JSON.stringify(profile));
-        } catch { /* storage may be unavailable */ }
-      }
-
-      const moneyFmt = new Intl.NumberFormat("en-US", {
-        style: "currency", currency: "USD", maximumFractionDigits: 0,
-      });
-
-      const balanceEl = document.getElementById("balance");
-      const invEl = document.getElementById("inv");
-      const hudEl = document.getElementById("hud");
-      const hudToggle = document.getElementById("hudToggle");
-
-      function renderBalance() {
-        balanceEl.textContent = moneyFmt.format(profile.balance);
-      }
-
-      function renderInventory() {
-        invEl.innerHTML = "";
-        if (profile.inventory.length === 0) {
-          const li = document.createElement("li");
-          li.className = "empty";
-          li.textContent = "No skins yet";
-          invEl.appendChild(li);
-          return;
-        }
-        profile.inventory.forEach((skin, index) => {
-          const li = document.createElement("li");
-
-          const name = document.createElement("span");
-          name.textContent = skin.name;
-          name.title = skin.name;
-
-          const remove = document.createElement("button");
-          remove.className = "btn danger";
-          remove.textContent = "×";
-          remove.title = "Remove";
-          remove.addEventListener("click", () => {
-            profile.inventory.splice(index, 1);
-            saveProfile();
-            renderInventory();
-          });
-
-          li.append(name, remove);
-          invEl.appendChild(li);
-        });
-      }
-
-      document.getElementById("addMoney").addEventListener("click", () => {
-        const input = prompt("Amount to add:", "100");
-        if (input === null) return;
-        const amount = Number(input.replace(/[^0-9.-]/g, ""));
-        if (!Number.isFinite(amount) || amount === 0) return;
-        profile.balance = Math.max(0, profile.balance + amount);
-        saveProfile();
-        renderBalance();
-      });
-
-      document.getElementById("addSkin").addEventListener("click", () => {
-        const name = prompt("Skin name (e.g. AK-47 | Redline):");
-        if (!name || !name.trim()) return;
-        profile.inventory.push({ name: name.trim(), added: Date.now() });
-        saveProfile();
-        renderInventory();
-      });
-
-      document.getElementById("clearInv").addEventListener("click", () => {
-        if (!confirm("Remove all skins from inventory?")) return;
-        profile.inventory = [];
-        saveProfile();
-        renderInventory();
-      });
-
-      hudToggle.addEventListener("click", () => {
-        hudEl.classList.toggle("open");
-        hudToggle.textContent = hudEl.classList.contains("open") ? "Close" : "Inventory";
-      });
-
-      renderBalance();
+    const remove = document.createElement("button");
+    remove.className = "btn danger";
+    remove.textContent = "×";
+    remove.title = "Remove";
+    remove.addEventListener("click", () => {
+      profile.inventory.splice(index, 1);
+      saveProfile();
       renderInventory();
+    });
 
-      /* ================= Boot ================= */
+    li.append(name, remove);
+    invEl.appendChild(li);
+  });
+}
 
-      try {
-        setPhase("Checking engine…");
-        const r = await fetch("./runtime/xash.wasm", { method: "HEAD" });
-        if (!r.ok) {
-          throw new Error(
-            `Engine file missing (HTTP ${r.status}) — ./runtime/xash.wasm\n` +
-            "Check the Assemble site step in the workflow."
-          );
-        }
+document.getElementById("addMoney").addEventListener("click", () => {
+  const input = prompt("Amount to add:", "100");
+  if (input === null) return;
+  const amount = Number(input.replace(/[^0-9.-]/g, ""));
+  if (!Number.isFinite(amount) || amount === 0) return;
+  profile.balance = Math.max(0, profile.balance + amount);
+  saveProfile();
+  renderBalance();
+});
 
-        const parts = [];
-        let loaded = 0;
-        for (let i = 1; i <= PART_COUNT; i++) {
-          setPhase(`Downloading game data (${i}/${PART_COUNT})`);
-          const res = await fetch(`/chunk/${i}`);
-          if (!res.ok) throw new Error(`Chunk ${i} failed (HTTP ${res.status})`);
-          const blob = await res.blob();
-          parts.push(blob);
-          loaded += blob.size;
-          setProgress({ loadedBytes: loaded, totalBytes: 0 });
-        }
+document.getElementById("addSkin").addEventListener("click", () => {
+  const name = prompt("Skin name (e.g. AK-47 | Redline):");
+  if (!name || !name.trim()) return;
+  profile.inventory.push({ name: name.trim(), added: Date.now() });
+  saveProfile();
+  renderInventory();
+});
 
-        setPhase("Assembling game data…");
-        const ASSET_ARCHIVE_URL = URL.createObjectURL(
-          new Blob(parts, { type: "application/zip" })
-        );
+document.getElementById("clearInv").addEventListener("click", () => {
+  if (!confirm("Remove all skins from inventory?")) return;
+  profile.inventory = [];
+  saveProfile();
+  renderInventory();
+});
 
-        await createCSClient({
-          canvas,
-          runtime: { assetArchiveUrl: ASSET_ARCHIVE_URL },
-          server: { websocketUrl: WEBSOCKET_URL },
-          player: { name: "Player", touchControls: true },
+hudToggle.addEventListener("click", () => {
+  hudEl.classList.toggle("open");
+  hudToggle.textContent = hudEl.classList.contains("open") ? "Close" : "Inventory";
+});
 
-          onProgress: (progress) => {
-            setPhase(progress.phase.replace(/-/g, " "));
-            setProgress(progress);
-          },
+renderBalance();
+renderInventory();
 
-          onReady: () => {
-            setPhase("Engine started, connecting…");
-            barEl.classList.add("indeterminate");
-            detailEl.textContent = "";
-          },
+/* ---------- Boot ---------- */
+try {
+  setPhase("Checking engine…");
+  const r = await fetch("./runtime/xash.wasm", { method: "HEAD" });
+  if (!r.ok) {
+    throw new Error(
+      `Engine file missing (HTTP ${r.status}) — ./runtime/xash.wasm\n` +
+      "Check the Assemble site step in the workflow."
+    );
+  }
 
-          onPlayable: () => {
-            status.remove();
-            hudToggle.classList.add("show");
-          },
+  setPhase("Checking game data…");
+  const head = await fetch(ASSET_ARCHIVE_URL, { method: "HEAD" });
+  if (!head.ok) {
+    throw new Error(
+      `Game data missing (HTTP ${head.status}) — ${ASSET_ARCHIVE_URL}\n` +
+      "Check that the KV chunks are uploaded."
+    );
+  }
 
-          onConnectionChange: (connected) => {
-            if (!connected) {
-              setPhase("Disconnected from server");
-              barEl.classList.add("indeterminate");
-            }
-          },
+  await createCSClient({
+    canvas,
+    runtime: { assetArchiveUrl: ASSET_ARCHIVE_URL },
+    server:  { websocketUrl: WEBSOCKET_URL },
+    player:  { name: "Player", touchControls: true },
 
-          onConsole: (level, message) => console[level]?.(message),
-          onError: (err) => fail(`Error: ${err.message}`),
-          onExit: () => fail("Engine exited"),
-        });
-      } catch (err) {
-        console.error(err);
-        fail(`Failed to start:\n\n${err.message}`);
+    onProgress: (progress) => {
+      setPhase(progress.phase.replace(/-/g, " "));
+      setProgress(progress);
+    },
+
+    onReady: () => {
+      setPhase("Engine started, connecting…");
+      barEl.classList.add("indeterminate");
+      detailEl.textContent = "";
+    },
+
+    onPlayable: () => {
+      status.remove();
+      hudToggle.classList.add("show");
+    },
+
+    onConnectionChange: (connected) => {
+      if (!connected) {
+        setPhase("Disconnected from server");
+        barEl.classList.add("indeterminate");
       }
-    </script>
-  </body>
+    },
+
+    onConsole: (level, message) => console[level]?.(message),
+    onError: (err) => fail(`Error: ${err.message}`),
+    onExit: () => fail("Engine exited"),
+  });
+} catch (err) {
+  console.error(err);
+  fail(`Failed to start:\n\n${err.message}`);
+}
+</script>
+</body>
 </html>
