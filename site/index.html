@@ -9,28 +9,24 @@
   #game{width:100%;height:100%;display:block}
 
   #status{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
-    justify-content:center;gap:16px;color:#ddd;font:14px/1.5 system-ui,sans-serif;
-    padding:2rem;text-align:center;white-space:pre-wrap;z-index:10;
+    justify-content:center;gap:14px;color:#ddd;font:14px/1.5 system-ui,sans-serif;
+    padding:2rem;text-align:center;z-index:10;
     background:radial-gradient(circle at 50% 40%,#101820 0%,#000 70%)}
   #status.error{color:#ff8a8a}
-  #phase{font-size:15px}
+  #phase{font-size:15px;letter-spacing:.02em}
 
-  #bar{width:min(560px,82vw);height:14px;border-radius:8px;background:#16181d;
-    overflow:hidden;position:relative;box-shadow:inset 0 0 0 1px #23262d}
-  #fill{height:100%;width:0%;border-radius:8px;position:relative;
-    background:linear-gradient(90deg,#2563eb,#22d3ee);transition:width .2s ease-out}
-  #fill::after{content:"";position:absolute;inset:0;
-    background:linear-gradient(90deg,transparent,rgba(255,255,255,.25),transparent);
-    animation:sheen 1.6s linear infinite}
-  @keyframes sheen{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+  #bar{width:min(560px,82vw);height:14px;border-radius:8px;background:#1a1d23;
+    border:1px solid #2a2f38;overflow:hidden;position:relative}
+  #fill{height:100%;width:0%;border-radius:8px;
+    background:linear-gradient(90deg,#3b82f6,#22d3ee);transition:width .25s ease-out}
   #bar.indeterminate #fill{width:32%!important;animation:slide 1.2s ease-in-out infinite}
-  #bar.indeterminate #fill::after{display:none}
   @keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(340%)}}
 
-  #detail{font-variant-numeric:tabular-nums;font-size:13px;color:#9aa4b2;min-height:2.6em}
+  #detail{font-variant-numeric:tabular-nums;font-size:13px;color:#9aa4b2;min-height:2.8em}
   #detail .pct{color:#e5e7eb;font-weight:600;font-size:15px}
-  #detail .asset{display:block;color:#6b7280;font-size:12px;max-width:min(560px,82vw);
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #detail .asset{display:block;margin-top:4px;color:#8b95a5;font-size:12px;
+    max-width:min(560px,82vw);overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;font-family:ui-monospace,monospace}
   #status.error #bar{display:none}
 
   #hud{position:fixed;top:12px;right:12px;width:260px;background:rgba(14,16,20,.88);
@@ -95,9 +91,18 @@ const fillEl   = document.getElementById("fill");
 const detailEl = document.getElementById("detail");
 
 // ---- CONFIGURE ----
-const ASSET_ARCHIVE_URL = "/valve.zip";              // streamed by the Worker from KV
+const ASSET_ARCHIVE_URL = "/valve.zip";
 const WEBSOCKET_URL     = "wss://your-server.example.com";
 // -------------------
+
+const PHASE_LABELS = {
+  "loading-engine":       "Loading engine (xash.wasm)",
+  "preparing-filesystem": "Preparing filesystem",
+  "loading-assets":       "Loading game data",
+  "connecting":           "Connecting to server",
+  "starting":             "Starting engine",
+  "ready":                "Ready",
+};
 
 const fmt = (n) => {
   if (!n) return "0 B";
@@ -109,18 +114,17 @@ const fmt = (n) => {
 const setPhase = (t) => { phaseEl.textContent = t; };
 
 const setProgress = ({ loadedBytes = 0, totalBytes = 0, currentAsset }) => {
+  const assetLine = currentAsset ? `<span class="asset">file: ${currentAsset}</span>` : "";
   if (totalBytes > 0) {
-    const pct = Math.max(0, Math.min(100, (loadedBytes/totalBytes)*100));
+    const pct = Math.max(0, Math.min(100, (loadedBytes / totalBytes) * 100));
     barEl.classList.remove("indeterminate");
     fillEl.style.width = `${pct.toFixed(2)}%`;
     detailEl.innerHTML =
-      `<span class="pct">${pct.toFixed(1)}%</span> — ` +
-      `${fmt(loadedBytes)} / ${fmt(totalBytes)}` +
-      (totalBytes-loadedBytes > 0 ? ` (${fmt(totalBytes-loadedBytes)} left)` : " (done)") +
-      (currentAsset ? `<span class="asset">${currentAsset}</span>` : "");
+      `<span class="pct">${pct.toFixed(1)}%</span> — ${fmt(loadedBytes)} / ${fmt(totalBytes)}` +
+      assetLine;
   } else {
     barEl.classList.add("indeterminate");
-    detailEl.innerHTML = loadedBytes ? `${fmt(loadedBytes)} downloaded` : "";
+    detailEl.innerHTML = (loadedBytes ? `${fmt(loadedBytes)} downloaded` : "") + assetLine;
   }
 };
 
@@ -171,11 +175,9 @@ function renderInventory() {
   }
   profile.inventory.forEach((skin, index) => {
     const li = document.createElement("li");
-
     const name = document.createElement("span");
     name.textContent = skin.name;
     name.title = skin.name;
-
     const remove = document.createElement("button");
     remove.className = "btn danger";
     remove.textContent = "×";
@@ -185,7 +187,6 @@ function renderInventory() {
       saveProfile();
       renderInventory();
     });
-
     li.append(name, remove);
     invEl.appendChild(li);
   });
@@ -226,22 +227,16 @@ renderInventory();
 
 /* ---------- Boot ---------- */
 try {
-  setPhase("Checking engine…");
+  setPhase("Checking engine files (xash.wasm)…");
   const r = await fetch("./runtime/xash.wasm", { method: "HEAD" });
   if (!r.ok) {
-    throw new Error(
-      `Engine file missing (HTTP ${r.status}) — ./runtime/xash.wasm\n` +
-      "Check the Assemble site step in the workflow."
-    );
+    throw new Error(`Engine file missing (HTTP ${r.status}) — ./runtime/xash.wasm`);
   }
 
-  setPhase("Checking game data…");
+  setPhase("Checking game data (valve.zip)…");
   const head = await fetch(ASSET_ARCHIVE_URL, { method: "HEAD" });
   if (!head.ok) {
-    throw new Error(
-      `Game data missing (HTTP ${head.status}) — ${ASSET_ARCHIVE_URL}\n` +
-      "Check that the KV chunks are uploaded."
-    );
+    throw new Error(`Game data missing (HTTP ${head.status}) — ${ASSET_ARCHIVE_URL}`);
   }
 
   await createCSClient({
@@ -251,12 +246,12 @@ try {
     player:  { name: "Player", touchControls: true },
 
     onProgress: (progress) => {
-      setPhase(progress.phase.replace(/-/g, " "));
+      setPhase(PHASE_LABELS[progress.phase] ?? progress.phase.replace(/-/g, " "));
       setProgress(progress);
     },
 
     onReady: () => {
-      setPhase("Engine started, connecting…");
+      setPhase("Engine started, connecting to server…");
       barEl.classList.add("indeterminate");
       detailEl.textContent = "";
     },
